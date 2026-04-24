@@ -1,0 +1,74 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: paspapan-app
+    container_name: paspapan-app
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    env_file:
+      - .env.docker
+    volumes:
+      - paspapan-storage:/var/www/paspapan/storage
+      - paspapan-bootstrap-cache:/var/www/paspapan/bootstrap/cache
+      - ./docker/nginx.conf:/etc/nginx/http.d/default.conf
+      - ./docker/supervisord.conf:/etc/supervisor/conf.d/supervisord.conf
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - paspapan-net
+
+  db:
+    image: mysql:8.0
+    container_name: paspapan-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: paspapan
+      MYSQL_USER: paspapan
+      MYSQL_PASSWORD: secretpassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - paspapan-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+    networks:
+      - paspapan-net
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile   # <-- tambahkan ini
+    image: paspapan-app
+    container_name: paspapan-scheduler
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "* * * * * cd /var/www/paspapan && php artisan schedule:run >> /dev/null 2>&1" > /etc/crontabs/root
+        crond -f -l 8
+    env_file:
+      - .env.docker
+    volumes:
+      - paspapan-storage:/var/www/paspapan/storage
+      - paspapan-bootstrap-cache:/var/www/paspapan/bootstrap/cache
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - paspapan-net
+
+networks:
+  paspapan-net:
+    driver: bridge
+
+volumes:
+  paspapan-db:
+  paspapan-storage:
+  paspapan-bootstrap-cache:

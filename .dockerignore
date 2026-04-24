@@ -1,0 +1,6 @@
+storage/framework/testing
+storage/app
+storage/framework/testing
+storage/framework/cache
+storage/logs
+.env
